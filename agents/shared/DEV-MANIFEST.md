@@ -70,6 +70,13 @@ and a section per language invites filling it for symmetry's sake.
   reads awkwardly. Remove it, or name what you kept and why, and say what you
   simplified when you report the feature.
 
+- **Walk a feature through before presenting it.** Act out what the user does
+  next, not only the step that was asked for: move on, come back, do it again,
+  reach it another way. A fix that holds only for the reported step isn't done.
+  Then build the simplest design that covers those steps. When a larger one
+  would cover something the simple one doesn't, and the difference matters,
+  present both first: what each gives up, which you'd build and why.
+
 - **Fetch only what's needed, only as often as needed.** A call to an API or a
   CLI that calls one asks for the fields the feature shows and no more, and
   isn't repeated for data already in hand. Polling and background work get a
