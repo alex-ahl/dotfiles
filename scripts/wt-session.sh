@@ -35,7 +35,7 @@ sess="$(session_name "$path")"
 ws="$(ws_name "$path")"
 
 # On first creation, scaffold the same windows as wsg (workspace.sh):
-# shell + dev (nvim) + the agent's ai windows (see scripts/lib/agent.sh).
+# shell + dev (nvim) + the agent's ai windows (see scripts/lib/agent.sh) + trek.
 # The `zsh -ic '<cmd>; exec zsh'` wrapper (run, then drop to a shell) is added
 # here; agent_launch_cmd returns just the inner command.
 scaffolded=0
@@ -58,6 +58,11 @@ if ! "$TMUX_BIN" -L "$SOCK" has-session -t "$sess" 2>/dev/null; then
     "$TMUX_BIN" -L "$SOCK" new-window -t "$sess:" -n "$w" -c "$path" \
       "zsh -ic '$inner; exec zsh'"
   done
+  "$TMUX_BIN" -L "$SOCK" new-window -t "$sess:" -n trek -c "$path" \
+    "zsh -ic 'trek; exec zsh'"
+  # Temporary: the dev build, alongside the released trek.
+  "$TMUX_BIN" -L "$SOCK" new-window -t "$sess:" -n trek-dev -c "$path" \
+    "zsh -ic 'trek-dev; exec zsh'"
   # `:^` (first window), not `:shell` — two windows share that name now, and a
   # duplicate name is unresolvable as a tmux target.
   "$TMUX_BIN" -L "$SOCK" select-window -t "$sess:^"

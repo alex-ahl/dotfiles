@@ -3,7 +3,7 @@
 #
 # Opens one Ghostty window attached to a tmux session named after the current
 # workspace (macOS; elsewhere attaches in the current terminal), with windows:
-# shell, shell, dev, ai-1, ai-2. The ai-* windows
+# shell, shell, dev, ai-1, ai-2, trek. The ai-* windows
 # auto-run the configured agent (see scripts/lib/agent.sh; default claude, one
 # per CLAUDE_CONFIG_DIR).
 #
@@ -57,6 +57,10 @@ if ! tm has-session -t "$SESSION" 2>/dev/null; then
     inner="$(agent_launch_cmd "$w" "")"
     tm new-window  -t "$SESSION:" -n "$w" -c "$PWD" "zsh -ic '$inner; exec zsh'"
   done
+  tm new-window  -t "$SESSION:" -n trek -c "$PWD" "zsh -ic 'trek; exec zsh'"
+  # Temporary: the dev build, alongside the released trek.
+  tm new-window  -t "$SESSION:" -n trek-dev -c "$PWD" \
+    "zsh -ic 'trek-dev; exec zsh'"
   # `:^` (first window), not `:shell` — two windows share that name now, and a
   # duplicate name is unresolvable as a tmux target.
   tm select-window -t "$SESSION:^"
