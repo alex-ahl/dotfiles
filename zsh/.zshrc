@@ -104,6 +104,9 @@ ZSH_THEME="powerlevel10k/powerlevel10k"
 # Add wisely, as too many plugins slow down shell startup.
 plugins=(git docker gcloud kubectl helm) 
 
+# Docker CLI completions; oh-my-zsh runs compinit, so the dir goes on fpath first.
+fpath=($HOME/.docker/completions $fpath)
+
 source $ZSH/oh-my-zsh.sh
 
 # User configuration
@@ -165,15 +168,14 @@ test -e "${HOME}/.iterm2_shell_integration.zsh" && source "${HOME}/.iterm2_shell
 
 
 export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
+# --no-use: resolving the default alias on every start costs ~2.5s. Put the
+# newest installed version on PATH directly instead, which is what the `node`
+# alias resolves to.
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh" --no-use
+() { local v=($NVM_DIR/versions/node/v*(N/nOn[1])); (( $#v )) && path=($v/bin $path) }
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 
 [ -f "$HOME/.ghcup/env" ] && . "$HOME/.ghcup/env" # ghcup-env
-# The following lines have been added by Docker Desktop to enable Docker CLI completions.
-fpath=($HOME/.docker/completions $fpath)
-autoload -Uz compinit
-compinit
-# End of Docker CLI completions
 export PATH="$HOME/.local/bin:$PATH"
 
 # /etc/paths.d/dotnet-cli-tools writes a literal `~/.dotnet/tools` that
