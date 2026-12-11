@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# wt-new — create a worktree + wsg session for a NEW branch off the LATEST
-# default branch. Bound to `prefix + b` (see tmux.conf).
+# wt-new — create a worktree + wsg session for a branch: an existing one (local
+# or on origin) as is, a new one off the LATEST default branch. Bound to
+# `prefix + b` (see tmux.conf).
 #
 #   wt-new <repo-dir> <branch>
 #
@@ -24,6 +25,12 @@ fi
   git -C "$DIR" show-ref --verify --quiet "refs/heads/$b" && { DEFAULT="$b"; break; }
 done
 [ -z "$DEFAULT" ] && { echo "could not determine default branch for '$DIR'" >&2; exit 1; }
+
+# An existing branch (local or on origin) gets its worktree, tracking origin.
+git -C "$DIR" fetch origin "$BRANCH" --quiet 2>/dev/null || true
+if git -C "$DIR" show-ref --quiet "refs/heads/$BRANCH" "refs/remotes/origin/$BRANCH"; then
+  exec wt -y -C "$DIR" switch "$BRANCH"
+fi
 
 # Base off origin/<default> when the fetch succeeds; else local <default>.
 BASE="$DEFAULT"
