@@ -41,9 +41,14 @@ _agent_sandbox() {
   # On by default (the scaffolders stamp 1); WSG_EGRESS=0 opts a session out.
   # Empty means an older session that predates the default — treat as off, the
   # same as it behaved when it was scaffolded.
+  # sv copies its files into the sandbox home on every launch, and two copies at
+  # once fail ("Failed to restore metadata"), which a new session's ai-1 and
+  # ai-2 hit. Run that step alone under a lock; -n then starts the agent
+  # without repeating it.
+  printf 'lockf -k "$TMPDIR/sv-build.lock" sv shell "${PWD:A}" -- true && '
   case "${WSG_EGRESS:-}" in
-    ""|0) printf 'sv shell "${PWD:A}" -- zsh -lc' ;;
-    *)    printf 'sv -x shell "${PWD:A}" -- srt -s %s zsh -lc' "$_agent_srt_settings" ;;
+    ""|0) printf 'sv -n shell "${PWD:A}" -- zsh -lc' ;;
+    *)    printf 'sv -n -x shell "${PWD:A}" -- srt -s %s zsh -lc' "$_agent_srt_settings" ;;
   esac
 }
 
