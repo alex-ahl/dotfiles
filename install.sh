@@ -34,26 +34,49 @@ fi
 #
 # Non-fatal: set -e made a single cask that fails to upgrade veto everything
 # below it — the stow and the sandbox deploy, which are the part that matters.
+#
+# A quiet bundle is indistinguishable from a hung one: a big cask downloads for
+# minutes without a line of output, and a cask's .pkg installer stops at a sudo
+# password prompt that the surrounding output buries. So say up front what is
+# missing, take the password once before any cask runs (kept warm for the length
+# of the bundle), and run --verbose so every download and install step shows.
+bundle() {
+  local file=$1 missing keepalive=''
+  # check prints its list on stderr, one "→ Cask x needs to be installed." each.
+  missing=$(brew bundle check --no-upgrade --verbose --file="$file" 2>&1 \
+    | sed -n 's/^→ \(.*\) needs to be .*/\1/p' || true)
+  if [ -z "$missing" ]; then
+    ok "$(basename "$file"): everything already installed"
+    return 0
+  fi
+  step "$(basename "$file"): $(printf '%s\n' "$missing" | wc -l | tr -d ' ') to install"
+  printf '%s\n' "$missing" | sed 's/^/    /'
+  if [ "$OS" = Darwin ] && printf '%s\n' "$missing" | grep -q '^Cask '; then
+    step "Some casks run installers that need sudo — asking for your password once, now"
+    if sudo -v; then
+      ( while sleep 50; do kill -0 $$ 2>/dev/null && sudo -n -v 2>/dev/null || exit; done ) &
+      keepalive=$!
+    fi
+  fi
+  local start=$SECONDS rc=0
+  brew bundle --no-upgrade --verbose --file="$file" || rc=$?
+  [ -n "$keepalive" ] && kill "$keepalive" 2>/dev/null
+  [ "$rc" -eq 0 ] && ok "$(basename "$file") done in $((SECONDS - start))s"
+  return "$rc"
+}
+
 if [ "$OS" != Darwin ] && [ -z "${NO_BREW:-}" ] && command -v brew >/dev/null; then
   step "Homebrew packages"
-  brew bundle --no-upgrade --file="$PWD/Brewfile.linux" \
+  bundle "$PWD/Brewfile.linux" \
     || warn "brew bundle failed — continuing with stow"
 elif [ -z "${NO_BREW:-}" ] && command -v brew >/dev/null; then
   step "Homebrew packages"
-  # The Brewfile taps two third-party taps, and brew refuses to even check a
-  # formula from an untrusted one — which failed the whole bundle. Granted per
-  # formula rather than per tap on purpose: a formula added to either tap later
-  # does not inherit the grant. Committing the list here is the approval record.
-  # Idempotent; a second run just reports "Already trusted".
-  for f in hashicorp/tap/terraform oven-sh/bun/bun; do
-    brew trust --formula "$f" >/dev/null 2>&1 || true
-  done
-  brew bundle --no-upgrade --file="$PWD/Brewfile" \
+  bundle "$PWD/Brewfile" \
     || warn "brew bundle failed — continuing with stow + deploy"
   # Packages from private repos are not in the public Brewfile; see README,
   # "Not tracked". Absent on a machine that does not need them.
   if [ -f "$PWD/Brewfile.local" ]; then
-    brew bundle --no-upgrade --file="$PWD/Brewfile.local" \
+    bundle "$PWD/Brewfile.local" \
       || warn "local brew bundle failed — continuing with stow + deploy"
   fi
 fi
@@ -86,6 +109,16 @@ fi
 # ssh-keygen and known_hosts would then write into a public tree.
 mkdir -p -m 700 "$HOME/.ssh"
 
+# The Homebrew installer writes its own ~/.zprofile (just `brew shellenv`) on a
+# fresh Mac, and stow refuses to replace a real file, so the whole stow aborts.
+# Ours runs the same shellenv. Move it aside only when it holds nothing but
+# that; a ~/.zprofile with anything else in it is the user's to merge.
+zp="$HOME/.zprofile"
+if [ -f "$zp" ] && [ ! -L "$zp" ] && ! grep -v -q -E '^[[:space:]]*$|brew shellenv' "$zp"; then
+  mv "$zp" "$zp.pre-dotfiles"
+  ok "moved Homebrew's ~/.zprofile to ~/.zprofile.pre-dotfiles (ours does the same)"
+fi
+
 stow -t "$HOME" \
   zsh git ssh harlequin ghostty tmux worktrunk nvim
 
@@ -94,6 +127,27 @@ case "$OS" in
   Darwin) ln -sfn "$HOME/.config/git/os/darwin" "$HOME/.gitconfig.os" ;;
   *)      ln -sfn "$HOME/.config/git/os/linux"  "$HOME/.gitconfig.os" ;;
 esac
+
+# GitHub login. A fresh machine has no gh token, and git over HTTPS goes through
+# gh (see git/.config/git/os/*), so log in here: browser flow, ssh as git's
+# protocol — gh then offers to generate an ssh key and upload it. Interactive,
+# so only on a terminal; a piped or CI run just says what to do.
+if command -v gh >/dev/null && ! gh auth status -h github.com >/dev/null 2>&1; then
+  if [ -t 0 ] && [ -t 1 ]; then
+    step "GitHub login (opens the browser)"
+    gh auth login -h github.com --git-protocol ssh --web \
+      || warn "gh auth login failed — run it yourself: gh auth login"
+  else
+    warn "not logged in to GitHub — run: gh auth login --git-protocol ssh --web"
+  fi
+fi
+# A passphrase-protected key: unlock it once into the keychain (UseKeychain in
+# ssh/.ssh/config), so git and tmux scripts never stop at a passphrase prompt.
+if [ "$OS" = Darwin ] && [ -t 0 ] && [ -f "$HOME/.ssh/id_ed25519" ] \
+   && ! ssh-add -l 2>/dev/null | grep -q ED25519; then
+  ssh-add --apple-use-keychain "$HOME/.ssh/id_ed25519" \
+    || warn "ssh key not added to the agent — run: ssh-add --apple-use-keychain ~/.ssh/id_ed25519"
+fi
 
 # macOS-only apps.
 if [ "$OS" = Darwin ]; then
@@ -112,6 +166,34 @@ if [ "$OS" = Darwin ]; then
   mkdir -p "$HOME/.config/sol"
   stow --adopt -t "$HOME" sol
   git update-index --skip-worktree sol/.config/sol/config.json
+
+  # Sol replaces Spotlight on ⌘Space (config.json: "globalShortcut": "command"),
+  # but Spotlight holds that shortcut first, so free it: symbolic hotkey 64 is
+  # "Show Spotlight search" (⌘Space), 65 "Show Finder search window" (⌥⌘Space).
+  # The dicts keep the stock key bindings, only disabled, so re-enabling in
+  # System Settings → Keyboard → Keyboard Shortcuts → Spotlight restores them.
+  # activateSettings applies it without a logout. Then start Sol, which
+  # registers ⌘Space itself (and launches at login from then on).
+  for hk in "64 32 49 1048576" "65 32 49 1572864"; do
+    read -r id ch key mods <<<"$hk"
+    defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add "$id" \
+      "<dict><key>enabled</key><false/><key>value</key><dict><key>parameters</key><array><integer>$ch</integer><integer>$key</integer><integer>$mods</integer></array><key>type</key><string>standard</string></dict></dict>"
+  done
+  /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u \
+    2>/dev/null || warn "Spotlight's ⌘Space is off from the next login"
+  if [ -d /Applications/Sol.app ]; then
+    open -g -a Sol
+    ok "⌘Space → Sol (Spotlight's shortcut disabled)"
+  fi
+
+  # Brave as the default browser. macOS always asks to confirm the change in a
+  # dialog ("Use Brave"), so only ask when it isn't already the default —
+  # defaultbrowser marks the current one with a leading "*".
+  if command -v defaultbrowser >/dev/null && [ -d "/Applications/Brave Browser.app" ] \
+     && ! defaultbrowser | grep -q '^\* browser$'; then
+    defaultbrowser browser >/dev/null
+    step "Default browser: click \"Use Brave\" in the macOS dialog"
+  fi
 fi
 
 # Agent configs live under agents/ so multiple agents (claude, opencode, ...)
