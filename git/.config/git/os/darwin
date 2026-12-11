@@ -6,6 +6,7 @@
 [credential "https://gist.github.com"]
 	helper = 
 	helper = !/opt/homebrew/bin/gh auth git-credential
+# Any other HTTPS host: the macOS keychain (built into git; no extra install).
 [credential]
-	helper = 
-	helper = /usr/local/share/gcm-core/git-credential-manager
+	helper =
+	helper = osxkeychain
