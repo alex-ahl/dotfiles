@@ -20,6 +20,8 @@ brew "neovim"
 brew "node"
 # Theme for zsh
 brew "powerlevel10k"
+# Interpreted, interactive, object-oriented programming language
+brew "python@3.12"
 # Search tool like grep and The Silver Searcher
 brew "ripgrep"
 # Run AI agents isolated in a sandboxed macOS user account
