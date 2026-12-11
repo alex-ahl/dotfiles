@@ -57,6 +57,11 @@ elif [ -z "${NO_BREW:-}" ] && command -v brew >/dev/null; then
     bundle "$PWD/Brewfile.local" \
       || warn "local brew bundle failed — continuing with stow + deploy"
   fi
+  # srt, the sandbox's egress filter. Homebrew's npm: the sandbox account
+  # can't read nvm's ~/.nvm.
+  [ -x /opt/homebrew/bin/srt ] \
+    || /opt/homebrew/bin/npm install -g @anthropic-ai/sandbox-runtime \
+    || warn "srt install failed — agent windows will not start"
 fi
 
 if ! command -v stow >/dev/null; then

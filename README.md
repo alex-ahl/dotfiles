@@ -364,12 +364,7 @@ srt is not only the allowlist: its `filesystem` rules are what deny writes to `.
 `.git/hooks` and the rc files, so a pane running without it loses those too. That is why this is
 on by default rather than opt-in.
 
-Needs srt installed **on the host**, with Homebrew's npm rather than nvm's — nvm installs under
-`~/.nvm`, which the sandbox account can't read:
-
-```sh
-/opt/homebrew/bin/npm install -g @anthropic-ai/sandbox-runtime
-```
+`./install.sh` installs srt on the host with Homebrew's npm.
 
 It runs under `sv -x`, because seatbelt doesn't nest: srt is `sandbox-exec` too, so sandvault's own
 profile has to be off for srt's to apply. Sandvault still supplies the separate UID, which is the
